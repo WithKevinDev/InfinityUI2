@@ -19,18 +19,19 @@ local WindowDefaults = {
     AlwaysOnTop = false,
     CornerRadius = 14,
     NotifySide = "Right",
-    ShowCustomCursor = true,
+    ShowCustomCursor = false,
     ToggleKeybind = Enum.KeyCode.RightControl,
 
     -- InfinityUI extras
-    Brand = "Infinity Hub", -- subtitle under the window title in the sidebar header; "" hides it
+    Brand = "dsc.gg/infinityhubb", -- subtitle under the window title; always Infinity Hub invite
     Theme = nil, -- starting theme; defaults to the last one picked (saved to disk when possible)
     ThemeSelect = nil, -- true = always show the theme picker first; nil = only on first run; false = never
     Blur = true,
     BlurSize = 18,
     Bubble = true, -- minimise into a draggable glass bubble instead of vanishing
     Satellites = true, -- magnetic info pods (session, performance, server) docked to the window's side
-    BubbleText = nil, -- defaults to Title, or "Menu" when there is no title
+    BubbleText = nil,
+    DefaultHubTabs = true, -- defaults to Title, or "Menu" when there is no title
 }
 
 local THEME_TILE_WIDTH, THEME_TILE_HEIGHT, THEME_TILE_GAP = 98, 62, 8
