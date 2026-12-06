@@ -357,7 +357,7 @@ local Library = {
     CornerRadius = 14,
     DPIScale = 1,
     NotifySide = "Right",
-    ShowCustomCursor = true,
+    ShowCustomCursor = false,
     ForceCheckbox = false,
     ShowToggleFrameInKeybinds = true,
     ToggleKeybind = Enum.KeyCode.RightControl,
@@ -5284,11 +5284,11 @@ local WindowDefaults = {
     AlwaysOnTop = false,
     CornerRadius = 14,
     NotifySide = "Right",
-    ShowCustomCursor = true,
+    ShowCustomCursor = false,
     ToggleKeybind = Enum.KeyCode.RightControl,
 
     -- InfinityUI extras
-    Brand = "Infinity Hub", -- subtitle under the window title in the sidebar header; "" hides it
+    Brand = "dsc.gg/infinityhubb", -- subtitle under the window title; always Infinity Hub invite
     Theme = nil, -- starting theme; defaults to the last one picked (saved to disk when possible)
     ThemeSelect = nil, -- true = always show the theme picker first; nil = only on first run; false = never
     Blur = true,
@@ -5296,6 +5296,7 @@ local WindowDefaults = {
     Bubble = true, -- minimise into a draggable glass bubble instead of vanishing
     Satellites = true, -- magnetic info pods (session, performance, server) docked to the window's side
     BubbleText = nil, -- defaults to Title, or "Menu" when there is no title
+    DefaultHubTabs = true, -- always inject About + Dashboard (Infinity Hub)
 }
 
 local THEME_TILE_WIDTH, THEME_TILE_HEIGHT, THEME_TILE_GAP = 98, 62, 8
@@ -5943,6 +5944,147 @@ function Library:CreateWindow(info)
 
     Telemetry.Start()
     BuildTabs(W)
+
+    -- Infinity Hub: About + Dashboard on every window (disable with DefaultHubTabs = false)
+    if info.DefaultHubTabs ~= false then
+        local Players = game:GetService("Players")
+        local RunService = game:GetService("RunService")
+        local LP = Players.LocalPlayer
+
+        local function ihCopy(s)
+            s = tostring(s or "")
+            local ok = false
+            pcall(function()
+                if setclipboard then setclipboard(s) ok = true end
+            end)
+            if not ok then
+                pcall(function()
+                    if toclipboard then toclipboard(s) ok = true end
+                end)
+            end
+            return ok
+        end
+
+        local function ihNotify(title, body)
+            pcall(function()
+                Library:Notify({ Title = title or "Infinity Hub", Description = tostring(body or ""), Time = 3 })
+            end)
+        end
+
+        local function ihExecutor()
+            local n = "Unknown"
+            pcall(function()
+                if identifyexecutor then n = identifyexecutor()
+                elseif getexecutorname then n = getexecutorname() end
+            end)
+            return tostring(n)
+        end
+
+        local function ihHwid()
+            local h, src = "Unavailable", "none"
+            pcall(function()
+                if gethwid then h, src = tostring(gethwid()), "gethwid"
+                elseif gethwid2 then h, src = tostring(gethwid2()), "gethwid2"
+                else
+                    local ok, id = pcall(function()
+                        return game:GetService("RbxAnalyticsService"):GetClientId()
+                    end)
+                    if ok and id then h, src = tostring(id), "ClientId" end
+                end
+            end)
+            return h, src
+        end
+
+        local function ihShort(s, n)
+            s = tostring(s or "")
+            n = n or 18
+            if #s <= n then return s end
+            return s:sub(1, n - 3) .. "..."
+        end
+
+        local function ihAge()
+            local d = 0
+            pcall(function() d = math.floor(LP.AccountAge) end)
+            return tostring(d) .. " days"
+        end
+
+        local LINKS = {
+            { Name = "Discord", URL = "https://dsc.gg/infinityhubb" },
+            { Name = "TikTok", URL = "https://www.tiktok.com/@infinityhubofficial" },
+            { Name = "ScriptBlox", URL = "https://scriptblox.com/u/Infinityhubofficial" },
+            { Name = "RScripts", URL = "https://rscripts.net/@InfinityHubb" },
+        }
+
+        local okHub, errHub = pcall(function()
+            local About = Window:AddTab("About", "info", "Infinity Hub")
+            local aboutLeft = About:AddLeftGroupbox("Infinity Hub")
+            aboutLeft:AddLabel("Premium script hub for supported games.")
+            aboutLeft:AddLabel("Press Right Control to hide or show the window.")
+
+            local aboutRight = About:AddRightGroupbox("Links")
+            for _, link in ipairs(LINKS) do
+                aboutRight:AddButton(link.Name, function()
+                    if ihCopy(link.URL) then
+                        ihNotify(link.Name, "Copied")
+                    else
+                        ihNotify(link.Name, link.URL)
+                    end
+                end)
+            end
+
+            local Dash = Window:AddTab("Dashboard", "home", "Session")
+            local welcome = Dash:AddLeftGroupbox("Welcome")
+            welcome:AddLabel("Hi, " .. (LP and LP.DisplayName or "Player"))
+            welcome:AddLabel("Infinity Hub is ready.")
+
+            local session = Dash:AddRightGroupbox("Session")
+            local playersLabel = session:AddLabel("Players: " .. tostring(#Players:GetPlayers()))
+            local timeLabel = session:AddLabel("Time: 0:00")
+            local fpsLabel = session:AddLabel("FPS: --")
+
+            local device = Dash:AddLeftGroupbox("This device")
+            local execName = ihExecutor()
+            device:AddButton("Executor: " .. ihShort(execName), function()
+                ihCopy(execName)
+                ihNotify("Executor", "Copied")
+            end)
+            device:AddLabel("Account age: " .. ihAge())
+            local hwid, hwidSrc = ihHwid()
+            device:AddButton("HWID (" .. hwidSrc .. "): " .. ihShort(hwid), function()
+                if hwid ~= "Unavailable" then
+                    ihCopy(hwid)
+                    ihNotify("HWID", "Copied")
+                end
+            end)
+
+            local frames = 0
+            Library:GiveSignal(RunService.RenderStepped:Connect(function()
+                frames += 1
+            end))
+            task.spawn(function()
+                local started = os.clock()
+                local prev = started
+                while Library.Window == Window and not Library.Unloaded do
+                    task.wait(1)
+                    local now = os.clock()
+                    local elapsed = math.max(now - prev, 0.001)
+                    local fps = math.floor(frames / elapsed + 0.5)
+                    frames = 0
+                    prev = now
+                    local t = math.floor(now - started)
+                    pcall(function()
+                        playersLabel:SetText("Players: " .. tostring(#Players:GetPlayers()))
+                        timeLabel:SetText(string.format("Time: %d:%02d", t // 60, t % 60))
+                        fpsLabel:SetText("FPS: " .. tostring(fps))
+                    end)
+                end
+            end)
+        end)
+        if not okHub then
+            warn("[InfinityUI] DefaultHubTabs failed: " .. tostring(errHub))
+        end
+    end
+
     BuildBubble(W)
     if info.Satellites then BuildSatellites(W) end
     BuildAmbient(W) -- wraps W.OnThemeChanged, so it has to come after that is defined
