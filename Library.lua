@@ -5874,28 +5874,8 @@ function Library:CreateWindow(info)
             function() Library:SetAccentGradient(nil) return themeStops() end)
     end)
 
-    -- Cursor button: six drawn pointers plus the system default.
-    local CursorButton = HeaderButton(Main, "Cursor", -14 - (L.HeaderButton + 6) * 4)
-    local cursorGlyphA = Themed(New("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(3, 13),
-        Rotation = 26,
-        BorderSizePixel = 0,
-        ZIndex = 21,
-    }, CursorButton), { BackgroundColor3 = "TextPrimary" })
-    Corner(cursorGlyphA, 2)
-    local cursorGlyphB = Themed(New("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 3, 0.5, 4),
-        Size = UDim2.fromOffset(4, 4),
-        BorderSizePixel = 0,
-        ZIndex = 22,
-    }, CursorButton), { BackgroundColor3 = "Accent" })
-    Corner(cursorGlyphB, 2)
-    CursorButton.MouseButton1Click:Connect(function()
-        if W.OpenCursors then W.OpenCursors(CursorButton) end
-    end)
+    -- Cursor picker removed for Infinity Hub (normal system mouse only).
+    local CursorButton = nil
 
     -- Attachments button: the launcher for the info pods. Nothing is deployed until it's picked here.
     local AttachButton = HeaderButton(Main, "Attachments", -14 - (L.HeaderButton + 6) * 3)
@@ -6017,9 +5997,18 @@ function Library:CreateWindow(info)
 
         local okHub, errHub = pcall(function()
             local About = Window:AddTab("About", "info", "Infinity Hub")
-            local aboutLeft = About:AddLeftGroupbox("Infinity Hub")
-            aboutLeft:AddLabel("Premium script hub for supported games.")
-            aboutLeft:AddLabel("Press Right Control to hide or show the window.")
+            local aboutLeft = About:AddLeftGroupbox("About me")
+            aboutLeft:AddLabel("Infinity Hub — scripts for supported Roblox games.")
+            aboutLeft:AddLabel("UI: InfinityUI liquid glass")
+            aboutLeft:AddLabel("Toggle UI: Right Control")
+            aboutLeft:AddLabel("Subtitle: dsc.gg/infinityhubb")
+            aboutLeft:AddButton("Copy Discord invite", function()
+                if ihCopy("https://dsc.gg/infinityhubb") then ihNotify("Discord", "Copied") end
+            end)
+            aboutLeft:AddButton("Open games page", function()
+                local url = "https://infinityhub.itskevin.workers.dev/games"
+                if ihCopy(url) then ihNotify("Games", "Link copied") else ihNotify("Games", url) end
+            end)
 
             local aboutRight = About:AddRightGroupbox("Links")
             for _, link in ipairs(LINKS) do
@@ -6032,15 +6021,64 @@ function Library:CreateWindow(info)
                 end)
             end
 
+            local gamesBox = About:AddLeftGroupbox("Supported games")
+            gamesBox:AddLabel("Loading list...")
+            task.spawn(function()
+                local ok, raw = pcall(function()
+                    return game:HttpGet("https://infinityhub.itskevin.workers.dev/api/games")
+                end)
+                if not ok or type(raw) ~= "string" or #raw < 8 then
+                    gamesBox:AddLabel("Could not load games API.")
+                    gamesBox:AddButton("Copy games URL", function()
+                        ihCopy("https://infinityhub.itskevin.workers.dev/games")
+                    end)
+                    return
+                end
+                local data
+                pcall(function()
+                    data = game:GetService("HttpService"):JSONDecode(raw)
+                end)
+                local list = data and (data.games or data) or {}
+                if type(list) ~= "table" or #list == 0 then
+                    gamesBox:AddLabel("No games returned.")
+                    return
+                end
+                local count = 0
+                for _, g in ipairs(list) do
+                    if type(g) == "table" then
+                        local name = tostring(g.name or g.Name or "?")
+                        local playing = g.playing or g.Playing or g.players
+                        local line = name
+                        if playing ~= nil then
+                            line = name .. "  ·  " .. tostring(playing) .. " playing"
+                        end
+                        gamesBox:AddLabel(line)
+                        count += 1
+                        if count >= 40 then
+                            gamesBox:AddLabel("…and more on the website")
+                            break
+                        end
+                    end
+                end
+                gamesBox:AddButton("Copy games page", function()
+                    ihCopy("https://infinityhub.itskevin.workers.dev/games")
+                    ihNotify("Games", "Copied")
+                end)
+            end)
+
             local Dash = Window:AddTab("Dashboard", "home", "Session")
             local welcome = Dash:AddLeftGroupbox("Welcome")
             welcome:AddLabel("Hi, " .. (LP and LP.DisplayName or "Player"))
+            welcome:AddLabel("@" .. (LP and LP.Name or ""))
             welcome:AddLabel("Infinity Hub is ready.")
+            welcome:AddLabel("PlaceId: " .. tostring(game.PlaceId))
 
             local session = Dash:AddRightGroupbox("Session")
             local playersLabel = session:AddLabel("Players: " .. tostring(#Players:GetPlayers()))
             local timeLabel = session:AddLabel("Time: 0:00")
             local fpsLabel = session:AddLabel("FPS: --")
+            local pingLabel = session:AddLabel("Ping: --")
+            local jobLabel = session:AddLabel("JobId: " .. ihShort(game.JobId, 14))
 
             local device = Dash:AddLeftGroupbox("This device")
             local execName = ihExecutor()
@@ -6056,6 +6094,21 @@ function Library:CreateWindow(info)
                     ihNotify("HWID", "Copied")
                 end
             end)
+            device:AddButton("Copy UserId", function()
+                ihCopy(tostring(LP.UserId))
+                ihNotify("UserId", tostring(LP.UserId))
+            end)
+
+            local quick = Dash:AddRightGroupbox("Quick links")
+            for _, link in ipairs(LINKS) do
+                quick:AddButton(link.Name, function()
+                    if ihCopy(link.URL) then ihNotify(link.Name, "Copied") end
+                end)
+            end
+            quick:AddButton("Supported games", function()
+                ihCopy("https://infinityhub.itskevin.workers.dev/games")
+                ihNotify("Games", "Copied")
+            end)
 
             local frames = 0
             Library:GiveSignal(RunService.RenderStepped:Connect(function()
@@ -6064,6 +6117,7 @@ function Library:CreateWindow(info)
             task.spawn(function()
                 local started = os.clock()
                 local prev = started
+                local Stats = game:GetService("Stats")
                 while Library.Window == Window and not Library.Unloaded do
                     task.wait(1)
                     local now = os.clock()
@@ -6072,10 +6126,18 @@ function Library:CreateWindow(info)
                     frames = 0
                     prev = now
                     local t = math.floor(now - started)
+                    local ping = "--"
+                    pcall(function()
+                        local item = Stats.Network.ServerStatsItem["Data Ping"]
+                        if item then
+                            ping = tostring(math.floor(item:GetValue())) .. " ms"
+                        end
+                    end)
                     pcall(function()
                         playersLabel:SetText("Players: " .. tostring(#Players:GetPlayers()))
                         timeLabel:SetText(string.format("Time: %d:%02d", t // 60, t % 60))
                         fpsLabel:SetText("FPS: " .. tostring(fps))
+                        pingLabel:SetText("Ping: " .. ping)
                     end)
                 end
             end)
@@ -6088,7 +6150,7 @@ function Library:CreateWindow(info)
     BuildBubble(W)
     if info.Satellites then BuildSatellites(W) end
     BuildAmbient(W) -- wraps W.OnThemeChanged, so it has to come after that is defined
-    BuildCursor(W)
+    if info.ShowCustomCursor then BuildCursor(W) end
     BuildRail(W)
 
     local camera = Workspace.CurrentCamera
